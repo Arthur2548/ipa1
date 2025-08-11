@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>โปรแกรมอ่าน IPA (API + Web)</title>
+  <link href="https://fonts.googleapis.com/css?family=Roboto+Slab|Roboto+Mono|Kanit" rel="stylesheet">
+  <style>
+    :root{
+      --main:#6a11cb; --sec:#2575fc; --fg:#fff;
+    }
+    html,body{height:100%;margin:0}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(260deg,var(--sec),var(--main));background-size:400% 400%;animation:tide 30s ease infinite;font-family:'Kanit','Roboto Slab',system-ui}
+    @keyframes tide{0%{background-position:0% 51%}50%{background-position:100% 50%}100%{background-position:0% 51%}}
+    .card{width:min(540px,92vw);padding:20px 22px;border-radius:18px;background:rgba(255,255,255,.12);backdrop-filter:blur(14px);color:var(--fg);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    h1{margin:0 0 10px;font-weight:600}
+    label{display:block;margin:14px 0 6px;opacity:.9}
+    input,button,.select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.18);color:#fff;font-family:'Roboto Mono',monospace;font-size:16px}
+    ::placeholder{color:rgba(255,255,255,.8)}
+    button{margin-top:10px;cursor:pointer;background:linear-gradient(45deg,var(--main),var(--sec));font-family:'Kanit',system-ui}
+    .row{display:grid;grid-template-columns:1fr;gap:12px}
+    .err{display:none;margin-top:10px;color:#ffdada;background:rgba(255,0,0,.3);padding:8px 10px;border-radius:10px}
+    .audio{margin-top:12px}
+    .meta{margin-top:8px;font-size:12px;opacity:.85}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>โปรแกรมอ่าน IPA</h1>
+    <div class="row">
+      <div>
+        <label for="ipa">สัทอักษรสากล (IPA)</label>
+        <input id="ipa" placeholder="เช่น /ˈpɪdʒən/">
+      </div>
+      <div>
+        <label for="voice">สำเนียง/เสียง (Polly Voice)</label>
+        <select id="voice" class="select"></select>
+      </div>
+      <button id="speak">อ่านออกเสียง 🔊</button>
+      <div class="err" id="err"></div>
+      <div class="audio" id="audio"></div>
+      <div class="meta"><a id="share" style="display:none;color:#fff">แชร์ลิงก์</a></div>
+    </div>
+  </div>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+async function fetchVoices(){
+  const r = await fetch('/api/voices');
+  if(!r.ok) throw new Error('โหลดรายชื่อเสียงไม่สำเร็จ');
+  const { voices } = await r.json();
+  const select = $('#voice');
+  voices
+    .sort((a,b)=> (a.LanguageName+a.Name).localeCompare(b.LanguageName+b.Name))
+    .forEach(v=>{
+      const opt = document.createElement('option');
+      opt.value = v.Id;
+      opt.textContent = `${v.Name} [${v.LanguageName}]`;
+      select.appendChild(opt);
+    });
+  // ตั้งค่าเริ่มต้น
+  const defaultVoice = 'Salli';
+  const found = $(`#voice option[value="${defaultVoice}"]`);
+  if(found) found.selected = true;
+}
+
+async function speak(){
+  $('#err').style.display='none';
+  $('#audio').innerHTML='';
+  const ipa = $('#ipa').value.trim();
+  const voice = $('#voice').value;
+  if(!ipa){ showErr('กรุณาป้อนสัทอักษร IPA'); return; }
+
+  const r = await fetch('/api/read-ipa', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ ipa, voice })
+  });
+  if(!r.ok){
+    const t = await r.text();
+    showErr('เกิดข้อผิดพลาด: ' + t);
+    return;
+  }
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const audio = document.createElement('audio');
+  audio.controls = true;
+  audio.autoplay = true;
+  audio.src = url;
+  $('#audio').appendChild(audio);
+
+  // share URL
+  const u = new URL(location.href);
+  u.searchParams.set('text', ipa);
+  u.searchParams.set('voice', voice);
+  $('#share').href = u.toString();
+  $('#share').style.display = 'inline-block';
+  $('#share').textContent = 'แชร์ลิงก์';
+}
+
+function showErr(msg){
+  const el = $('#err');
+  el.textContent = msg;
+  el.style.display='block';
+}
+
+function loadParams(){
+  const u = new URL(location.href);
+  const text = u.searchParams.get('text');
+  const voice = u.searchParams.get('voice');
+  if(text) $('#ipa').value = decodeURIComponent(text);
+  if(voice){
+    const opt = $(`#voice option[value="${voice}"]`);
+    if(opt) opt.selected = true;
+  }
+  if(text) speak();
+}
+
+$('#speak').addEventListener('click', e=>{ e.preventDefault(); speak(); });
+
+fetchVoices().then(loadParams).catch(err=>showErr(err.message));
+</script>
+</body>
+</html>

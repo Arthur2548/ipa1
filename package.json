@@ -1,0 +1,14 @@
+{
+  "name": "ipa-reader-api-vercel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IPA reader web + API powered by AWS Polly, deployed on Vercel.",
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "node api/read-ipa.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-polly": "^3.606.0"
+  }
+}
